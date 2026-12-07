@@ -1,0 +1,4 @@
+# Optional webcam controls only. Use Python 3.11 or 3.12.
+mediapipe==0.10.21
+opencv-contrib-python==4.11.0.86
+numpy>=1.26,<2
