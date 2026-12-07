@@ -6,6 +6,7 @@ runs without this file; see simulate_race.py and the tests.
 Flow:  menu -> briefing -> race (start lights, racing) -> results
        results: Enter / R race again, Tab change mode.
 """
+import gc
 import json
 import math
 import os
@@ -423,6 +424,20 @@ class AlpineGP(ShowBase):
         self.accept('aspectRatioChanged', self.layout)
         self.layout()
         self.configure_views()
+        # Draw one throw-away racing-line strip in front of the camera so its shader and render
+        # state are compiled before the lights go out (off-screen geometry is culled, not compiled).
+        warm = Mesh('guide warm-up')
+        warm.face([(-.2, 4., -1.), (.2, 4., -1.), (.2, 10., -1.), (-.2, 10., -1.)], GREEN)
+        holder = self.camera.attach_new_node('guide warm-up')
+        holder.set_light_off()
+        holder.set_depth_offset(2)
+        warm.attach(holder)
+        self.graphicsEngine.render_frame()
+        self.graphicsEngine.render_frame()
+        holder.remove_node()
+        self.render.prepare_scene(self.win.get_gsg())    # upload meshes and textures now, not mid-race
+        gc.collect()
+        gc.freeze()                                      # keep the collector off the long-lived scene
         if hands and not bench:
             self.settings['input'] = 'hands'
         if bench:

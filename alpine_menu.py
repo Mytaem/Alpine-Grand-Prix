@@ -157,9 +157,11 @@ class RaceMenu:
             add({'finish_practice':'Kết thúc','quit':'Thoát game','leave':'Rời cuộc đua','restart':'Chơi lại'}[self.pending],
                 self.accept_action,.03,-.15)
         elif s == 'race':
-            add('Tạm dừng',a.pause,-.16,.98,.32,.082)
+            # Split screen: the top centre belongs to the two leaderboards, so drop the buttons just below them.
+            row = .74 if a.race.mode.players == 2 else .98
+            add('Tạm dừng',a.pause,-.16,row,.32,.082)
             if a.hands:
-                add('Webcam',self.toggle_preview,.18,.98,.27,.082)
+                add('Webcam',self.toggle_preview,.18,row,.27,.082)
         elif s == 'results':
             onward = ('Cua kế tiếp', a.race_next_corner) if a.race.trial else ('Trang chủ',lambda:self.goto('menu'))
             for i,(label,fn) in enumerate((('Đua lại',a.restart_race),('Đổi chế độ',lambda:self.goto('modes')),
