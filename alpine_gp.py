@@ -145,6 +145,15 @@ class ChaseCam:
         s = car.distance
         x, y, z = track.point(s, car.lane)
         car_yaw = track.direction(s) - car.heading
+        if self.view == len(self.VIEWS):
+            # Mount just ahead of the windscreen. The bonnet stays in frame
+            # while the viewing angle follows the road grade over crests.
+            fx, fy = math.cos(car_yaw), math.sin(car_yaw)
+            grade = track.slope(s)
+            camera.set_pos(x + fx*.72, y + fy*.72, z + 1.36 + .72*grade)
+            camera.look_at(Point3(x + fx*32, y + fy*32, z + 1.36 + 32*(grade-.07)))
+            lens.set_fov(base_fov + 8 + car.speed*.055)
+            return
         if self.pos is None:
             self.yaw = car_yaw
         self.yaw += angle_diff(car_yaw, self.yaw) * (1 - math.exp(-dt / .22))
@@ -484,7 +493,8 @@ class AlpineGP(ShowBase):
             disc.set_fog_off()
             disc.set_shader_off()
             disc.set_depth_write(False)
-        world = build_world(self.render, self.track)
+        landscape = build_world(self.render, self.track)
+        self.render.set_shader_input('landscape', landscape)
         signs = build_signs(self.render, self.track, self.font)
         signs.set_shader_off()
         text = TextNode('finish gantry')
@@ -518,17 +528,21 @@ class AlpineGP(ShowBase):
         self.nameplates = []
         for color in CAR_COLORS:
             pivot = self.render.attach_new_node('car')
-            shadow = Mesh('contact shadow')
-            shadow.face([(1.05 * math.cos(i * math.tau / 24), 2.35 * math.sin(i * math.tau / 24), .03)
-                         for i in range(24)], (0, 0, 0, .45))
-            blob = shadow.attach(pivot)
+            shadow = CardMaker('contact shadow')
+            shadow.set_frame(-1.15, 1.15, -2.48, 2.48)
+            blob = pivot.attach_new_node(shadow.generate())
+            blob.set_p(-90)
+            blob.set_z(.028)
+            blob.set_texture(glow)
+            blob.set_color(0, 0, 0, .55)
             blob.set_transparency(TransparencyAttrib.M_alpha)
             blob.set_light_off()
+            blob.set_shader_off()
             blob.set_depth_write(False)
+            blob.hide(BitMask32.bit(5))
             body = build_car(pivot, color)
             body.set_material(paint)
             coat(body)
-            pivot.set_transparency(TransparencyAttrib.M_alpha)
             self.cars.append((pivot, body))
             label = TextNode('name')
             label.set_align(TextNode.A_center)
@@ -812,7 +826,8 @@ class AlpineGP(ShowBase):
             self.director.cycle()
             return
         for c in self.chase:
-            c.view = 1 - c.view
+            c.view = (c.view + 1) % (len(c.VIEWS) + 1)
+            c.reset()
 
     def toggle_auto(self):
         if self.state != 'race':
@@ -1064,7 +1079,9 @@ class AlpineGP(ShowBase):
             body.set_p(limit(car.long_acc * .18, -2.2, 1.6))
             body.set_r(limit(-car.lat_acc * .15, -2.8, 2.8))
             # Cars on their slow-down lap are ghosts: no contact, half transparent.
-            pivot.set_alpha_scale(.45 if car.finished and not car.is_player else 1.)
+            faded = car.finished and not car.is_player
+            pivot.set_transparency(TransparencyAttrib.M_alpha if faded else TransparencyAttrib.M_none)
+            pivot.set_alpha_scale(.45 if faded else 1.)
             if not car.is_player:                     # tags only for nearby cars
                 near = min(abs((car.distance - p.distance + track.length / 2) % track.length - track.length / 2)
                            for p in viewers)
@@ -1400,7 +1417,7 @@ class AlpineGP(ShowBase):
                 status = {'error':'Lỗi webcam · thử lại', 'opening':'Đang kết nối'}.get(self.hands.state,'Giơ đủ hai tay')
             board.text('setup_status', .03, -.49, .034, status, GREEN if status=='Sẵn sàng' else YELLOW)
         elif self.state == 'guide':
-            for i,(name,keys) in enumerate((('Bàn phím','W / S   Ga / phanh      A / D   Lái'),
+            for i,(name,keys) in enumerate((('Bàn phím','W / S   Ga / phanh      A / D   Lái      V   Góc nhìn'),
                 ('Webcam','Nghiêng hai tay để lái. Chụm tay trái để phanh.'),
                 ('Dễ lái','Giữ làn và hỗ trợ phanh. Webcam tự tăng ga.'),
                 ('Hai người','P1 dùng WASD · P2 dùng phím mũi tên.'),

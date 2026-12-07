@@ -1,8 +1,9 @@
 """Procedural models for the Col du Lac circuit. All dimensions are in metres."""
 import math
 import random
-from panda3d.core import (Geom, GeomNode, GeomTriangles, GeomVertexData,
-                          GeomVertexFormat, GeomVertexWriter, PNMImage, Texture, Vec3)
+from pathlib import Path
+from panda3d.core import (BitMask32, Filename, Geom, GeomNode, GeomTriangles, GeomVertexData,
+                          GeomVertexFormat, GeomVertexWriter, PNMImage, Texture, TexturePool, Vec3)
 
 
 def rgb(code):
@@ -267,40 +268,72 @@ def in_corner(track, s, margin=25.):
     return None
 
 
+def alpine_horizon(parent):
+    path = Path(__file__).resolve().parent / 'assets' / 'col_du_lac.jpg'
+    landscape = TexturePool.load_texture(Filename.from_os_specific(str(path)))
+    landscape.set_wrap_u(Texture.WM_mirror)
+    landscape.set_wrap_v(Texture.WM_clamp)
+    landscape.set_minfilter(Texture.FT_linear_mipmap_linear)
+    sky = Mesh('Col du Lac panorama', textured=True)
+    elevations = (-30, -16, 0, 15, 32, 50, 70, 89.9)
+    for i in range(96):
+        for low, high in zip(elevations, elevations[1:]):
+            corners = ((i, low), (i+1, low), (i+1, high), (i, high))
+            points = []
+            for sector, elevation in corners:
+                a, e = math.tau * sector / 96, math.radians(elevation)
+                radius = 1680 * math.cos(e)
+                points.append((radius*math.cos(a), radius*math.sin(a), 1680*math.sin(e)))
+                sky.uv.add_data2(sector / 48, (elevation + 16) / 48)
+            sky.face(points, (1, 1, 1, 1))
+    dome = sky.attach(parent)
+    dome.set_texture(landscape)
+    dome.set_shader_off()
+    dome.set_light_off()
+    dome.set_fog_off()
+    dome.set_bin('background', 0)
+    dome.set_depth_write(False)
+    dome.hide(BitMask32.bit(5))
+    # Put a rolling, forested ridge between the valley floor and the distant
+    # peaks. Its silhouette moves against the panorama as the car gains altitude.
+    hills = Mesh('forested foothills', textured=True)
+    rings = ((455,0.,.01), (555,.25,.08), (665,.7,.16), (790,1.,.25))
+    for i in range(144):
+        for j in range(len(rings)-1):
+            points = []
+            for sector, layer in ((i,j), (i+1,j), (i+1,j+1), (i,j+1)):
+                a = sector * math.tau / 144
+                radius, rise, v = rings[layer]
+                crest = 88 + 22*math.sin(3*a) + 17*math.cos(7*a+.8) + 7*math.sin(15*a)
+                r = radius + rise*36*math.sin(5*a)
+                points.append((r*math.cos(a),r*math.sin(a),-38 + rise*crest))
+                hills.uv.add_data2(sector/72, v + .025*math.cos(8*a)*rise)
+            hills.face(points,(.73,.81,.80,1))
+    wooded = hills.attach(parent)
+    wooded.set_texture(landscape)
+    wooded.set_light_off()
+    wooded.set_shader_off()
+    wooded.set_fog_off()
+    wooded.hide(BitMask32.bit(5))
+    return landscape
+
+
 def build_world(parent, track):
     from alpine_race import ROAD_EDGE, KERB_EDGE, WALL, grid_slot, GRID_SLOTS
     rng = random.Random(712)
-    sky = Mesh('alpine sky')
-    latitudes = (-.12,.015,.12,.30,.57,1.1,1.57)
-    palette = ('d9d7c4','e3d8bf','cad4cf','9abac6','6c9eb9','477c9f','37698c')
-    for i in range(64):
-        angles = (i*math.tau/64,(i+1)*math.tau/64)
-        for j in range(len(latitudes)-1):
-            corners = ((angles[0],j),(angles[1],j),(angles[1],j+1),(angles[0],j+1))
-            # Vertex colours interpolate smoothly between the horizon and zenith.
-            start = sky.vertices.get_write_row()
-            for az,k in corners:
-                el = latitudes[k]
-                sky.vertices.add_data3(1620*math.cos(el)*math.cos(az),
-                                       1620*math.cos(el)*math.sin(az),1620*math.sin(el))
-                sky.normals.add_data3(0,0,1)
-                sky.colors.add_data4(*rgb(palette[k]))
-            sky.faces.add_vertices(start,start+1,start+2)
-            sky.faces.add_vertices(start,start+2,start+3)
-    dome = sky.attach(parent)
-    dome.set_light_off()
-    dome.set_fog_off()
+    landscape = alpine_horizon(parent)
     mesh = Mesh('asphalt, kerbs and scenery')
     white,red = map(rgb,('ece6d7','d74d34'))
     road = Mesh('racing surface', textured=True)
+    runoff = Mesh('gravel traps', textured=True)
     grit = PNMImage(256,256,3)
     for y in range(256):
         for x in range(256):
             lane = (x+.5)/256
-            rubber = math.exp(-((lane-.31)/.045)**2)+math.exp(-((lane-.66)/.045)**2)
+            rubber = math.exp(-((lane-.455)/.047)**2)+math.exp(-((lane-.545)/.047)**2)
             # Tar patches and aggregate repeat seamlessly along the racing surface.
             wear = math.sin(math.tau*y/256+1.4*math.cos(lane*9))
-            value = .24+rng.uniform(-.050,.050)-(.045+.014*wear)*rubber+.009*wear
+            value = .29+rng.uniform(-.036,.036)-(.085+.014*wear)*rubber+.009*wear
             if rng.random() < .035:
                 value += .065
             grit.set_xel(x,y,value*.98,value,value*1.04)
@@ -308,35 +341,60 @@ def build_world(parent, track):
     texture.load(grit)
     texture.set_minfilter(Texture.FT_linear_mipmap_linear)
     texture.set_anisotropic_degree(8)
+    stones = PNMImage(128,128,3)
+    stones.fill(.49,.47,.42)
+    gravel_rng = random.Random(83)
+    for _ in range(4300):
+        x, y = gravel_rng.randrange(128), gravel_rng.randrange(128)
+        tone = gravel_rng.uniform(.35,.66)
+        stones.set_xel(x, y, tone, tone*.96, tone*.87)
+        stones.set_xel((x+1)%128, (y+1)%128, tone*.76, tone*.72, tone*.65)
+    gravel = Texture('crushed stone')
+    gravel.load(stones)
+    gravel.set_minfilter(Texture.FT_linear_mipmap_linear)
+    gravel.set_anisotropic_degree(8)
     def strip(a,b,left,right,height,color):
+        left,right = sorted((left,right))
         mesh.face([track.point(a,left,height),track.point(a,right,height),
                    track.point(b,right,height),track.point(b,left,height)],color)
     count = 560
-    concrete, sand, grass = rgb('a9a8a2'), rgb('9c9585'), rgb('5d6f45')
+    concrete, grass = rgb('a9a8a2'), rgb('5d6f45')
     rail_n = WALL + .1
+    road_repeat = track.length / round(track.length / 6)
+    gravel_repeat = track.length / round(track.length / 2.5)
     for i in range(count):
         a,b = track.length*i/count,track.length*(i+1)/count
         road.face([track.point(a,-ROAD_EDGE),track.point(a,ROAD_EDGE),track.point(b,ROAD_EDGE),
                    track.point(b,-ROAD_EDGE)],(1,1,1,1))
-        for uv in ((0,a/12),(1,a/12),(1,b/12),(0,b/12)):
-            road.uv.add_data2(*uv)
+        for s,lane in ((a,-ROAD_EDGE),(a,ROAD_EDGE),(b,ROAD_EDGE),(b,-ROAD_EDGE)):
+            road.uv.add_data2(.5 + (lane-track.racing_line(s))/18, s/road_repeat)
         corner = in_corner(track, a)
         for side in (-1,1):
             strip(a,b,side*6.10,side*6.23,.016,white)
             # Red and white kerbs mark the bends; straights get plain concrete.
             if corner:
-                strip(a,b,side*ROAD_EDGE,side*KERB_EDGE,.03,red if i%4<2 else white)
+                color = red if i%2 else white
+                for inner,outer,h1,h2 in ((ROAD_EDGE,ROAD_EDGE+.24,.01,.085),
+                                          (ROAD_EDGE+.24,KERB_EDGE,.085,.022)):
+                    points = [track.point(a,side*inner,h1),track.point(a,side*outer,h2),
+                              track.point(b,side*outer,h2),track.point(b,side*inner,h1)]
+                    mesh.face(points[::side], color)
             else:
                 strip(a,b,side*ROAD_EDGE,side*KERB_EDGE,.022,concrete)
-            strip(a,b,side*KERB_EDGE,side*(rail_n+.6),-.04,sand)
+            left,right = sorted((side*KERB_EDGE,side*(rail_n+.6)))
+            corners = ((a,left),(a,right),(b,right),(b,left))
+            runoff.face([track.point(s,lane,-.04) for s,lane in corners], (1,1,1,1))
+            for s,lane in corners:
+                runoff.uv.add_data2(lane/gravel_repeat,s/gravel_repeat)
             # The verge follows elevation, then blends down to the valley floor.
             outer_a = track.point(a,side*70)
             outer_b = track.point(b,side*70)
             # Meadow colour drifts slowly along the lap so the verge never looks flat.
             tint = 1+.07*math.sin(a*.011+side*1.7)+.05*math.sin(a*.047)+rng.uniform(-.025,.025)
             meadow = (grass[0]*tint, grass[1]*tint, grass[2]*tint*.97, 1)
-            mesh.face([track.point(a,side*(rail_n+.6),-.05),track.point(b,side*(rail_n+.6),-.05),
-                       (*outer_b[:2],-35),(*outer_a[:2],-35)],meadow)
+            verge = [track.point(a,side*(rail_n+.6),-.05),track.point(b,side*(rail_n+.6),-.05),
+                     (*outer_b[:2],-35),(*outer_a[:2],-35)]
+            mesh.face(verge[::-side],meadow)
             # Continuous guard rail exactly where the physics wall is.
             for z in (.48,.74):
                 mesh.face([track.point(a,side*rail_n,z),track.point(b,side*rail_n,z),
@@ -344,8 +402,11 @@ def build_world(parent, track):
             if i%2 == 0:
                 mesh.box(*track.point(a,side*(rail_n+.12)),.14,.16,.90,rgb('606968'))
         if i%12==0:
-            x,y,z = track.point(a, rng.choice((-1,1))*rng.uniform(13,17))
-            pine(mesh,x,y,z,rng.uniform(6,11))
+            side = rng.choice((-1,1))
+            for lane in (rng.uniform(14,18),rng.uniform(23,32)):
+                x,y,z = track.point(a, side*lane)
+                slope = (lane-rail_n-.6)/(70-rail_n-.6)
+                pine(mesh,x,y,z + (-35-z)*slope,rng.uniform(6,11))
     # Start line, grid boxes that match the real grid slots, gantry.
     for row in range(2):
         for col in range(16):
@@ -364,42 +425,10 @@ def build_world(parent, track):
                track.point(.96,8,5.76),track.point(.96,-8,5.76)],rgb('f18a47'))
     landmarks(mesh, track, rng)
     mesh.box(0,0,-42,5200,5200,6,rgb('5f7049'))
-    # Connected slopes: the same vertex is shared in position and tint across cells.
-    for layer in range(2):
-        ridge=[]
-        for i in range(192):
-            t=math.tau*i/192
-            crest=143+layer*114+62*math.sin(7*t+layer)+40*math.cos(13*t)+18*math.cos(31*t)
-            section=[]
-            for j in range(11):
-                f=j/10
-                ripple=math.sin(math.pi*f)*(13*math.cos(t*19+f*4)+9*math.sin(t*41))
-                h=-39+(crest+39)*f+ripple
-                r=(520+325*layer)+(275+38*math.sin(9*t))*f+23*math.sin(15*t)
-                pnt=(r*math.cos(t),r*math.sin(t),h)
-                snow=max(0.,min(1.,(h-127-35*layer+19*math.sin(27*t+f*3))/26))
-                rock=max(0.,min(1.,(f-.22)*2))
-                tint=.93+.07*math.sin(29*t+f*6)
-                color=tuple(((a*(1-rock)+b*rock)*(1-snow)+c*snow)*tint
-                            for a,b,c in zip((.20,.30,.25),(.43,.46,.48),(.90,.92,.93)))
-                section.append((pnt,(*color,1)))
-            ridge.append(section)
-        for i,section in enumerate(ridge):
-            nxt=ridge[(i+1)%len(ridge)]
-            for j in range(10):
-                quad=(section[j],section[j+1],nxt[j+1],nxt[j])
-                start=mesh.vertices.get_write_row()
-                a,b,c=(Vec3(*item[0]) for item in quad[:3])
-                normal=(b-a).cross(c-a).normalized()
-                if normal.z<0: normal=-normal
-                for pos,color in quad:
-                    mesh.vertices.add_data3(*pos)
-                    mesh.normals.add_data3(normal)
-                    mesh.colors.add_data4(*color)
-                mesh.faces.add_vertices(start,start+1,start+2)
-                mesh.faces.add_vertices(start,start+2,start+3)
     mesh.attach(parent)
     road.attach(parent).set_texture(texture)
+    runoff.attach(parent).set_texture(gravel)
+    return landscape
 
 
 def pine(mesh, x, y, z, h):

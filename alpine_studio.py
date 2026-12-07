@@ -23,6 +23,7 @@ def finish_shader():
             gl_Position = p3d_ModelViewProjectionMatrix * p3d_Vertex;
         }""", """#version 130
         uniform float glazing, studio;
+        uniform sampler2D landscape;
         uniform vec4 p3d_ColorScale;
         in vec3 normal, eye, pigment;
         out vec4 color;
@@ -31,13 +32,19 @@ def finish_shader():
             vec3 sun = normalize(vec3(-.50,.64,.60));
             float sky = smoothstep(-.10,.25,r.z);
             vec3 env = mix(vec3(.05,.065,.08),vec3(.64,.77,.91),sky);
+            if (studio < .5) {
+                vec2 uv = vec2(atan(r.y,r.x) / 3.141593,
+                               (degrees(asin(clamp(r.z,-1.,1.))) + 16.) / 48.);
+                vec3 hills = texture(landscape,uv).rgb;
+                env = mix(vec3(.13,.135,.14),hills,smoothstep(-.22,-.04,r.z));
+            }
             float strip = exp(-pow((r.z-.55-.13*r.x)*15.,2.));
             float edge = pow(1.-max(0.,dot(n,v)),3.);
             vec3 base = pigment * (.27 + .34*max(0.,n.z) + .60*max(0.,dot(n,sun)));
-            vec3 coat = mix(base,env,.045+.23*edge);
+            vec3 coat = mix(base,env,.065+.34*edge);
             coat += vec3(.95,.95,1.)*strip*(.12+.28*studio);
             coat += vec3(1.,.87,.65)*pow(max(0.,dot(r,sun)),80.)*.85;
-            vec3 glass = mix(vec3(.018,.036,.048),env,.22+.46*edge);
+            vec3 glass = mix(vec3(.018,.036,.048),env,.31+.48*edge);
             glass += strip*vec3(.22,.26,.30);
             color = vec4(mix(coat,glass,glazing),1.)*p3d_ColorScale;
         }""")

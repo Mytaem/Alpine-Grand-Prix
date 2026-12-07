@@ -38,4 +38,6 @@ Vào **Gara** để chọn một trong sáu màu sơn và xoay xe xem trước. 
 
 Game lưu kỷ lục trên máy theo từng cua và từng kiểu lái. **Dễ lái** có mốc riêng cho cả bàn phím và webcam. Lượt có bật tự lái chỉ dùng để luyện tập.
 
-Mô hình, cảnh quan và âm thanh được tạo bằng mã nguồn trong game.
+Nhấn **V** khi đua để chuyển giữa hai góc bám đuôi và góc nắp ca-pô. Ở góc nắp ca-pô, tầm nhìn đi theo độ dốc của đường. Vệt cao su trên nhựa đường bám theo quỹ đạo qua cua.
+
+Phông núi xa Col du Lac là ảnh toàn cảnh tạo bằng ImageGen, đóng gói cùng game. Xe, đường đua, sườn đồi gần và âm thanh được dựng bằng mã nguồn.
