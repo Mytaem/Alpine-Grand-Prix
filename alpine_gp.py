@@ -241,13 +241,13 @@ class PlayerHud:
         self.mode = Label(body, self.br, -.535, .062, .026, GREY, shadow=False)
         # Map and next corner.
         self.map = app.make_map(self.bl)
-        self.corner_back = panel(self.mid, -.30, -.80, .60, .065, PANEL)
-        self.corner = Label(bold, self.mid, 0, -.847, .03, WHITE, TextNode.A_center, shadow=False)
-        self.coach_back = panel(self.mid, -.32, -.69, .64, .08, PANEL)
-        self.coach = Label(bold, self.mid, 0, -.745, .034, GREEN, TextNode.A_center, shadow=False)
-        self.side_left = Label(bold, self.mid, -.46, -.22, .036, YELLOW,
+        self.corner_back = panel(self.mid, -.30, .57, .60, .065, PANEL)
+        self.corner = Label(bold, self.mid, 0, .523, .03, WHITE, TextNode.A_center, shadow=False)
+        self.coach_back = panel(self.mid, -.32, .66, .64, .08, PANEL)
+        self.coach = Label(bold, self.mid, 0, .605, .034, GREEN, TextNode.A_center, shadow=False)
+        self.side_left = Label(bold, self.mid, -1.2, -.22, .036, YELLOW,
                                TextNode.A_center, shadow=False)
-        self.side_right = Label(bold, self.mid, .46, -.22, .036, YELLOW,
+        self.side_right = Label(bold, self.mid, 1.2, -.22, .036, YELLOW,
                                 TextNode.A_center, shadow=False)
         # Message banner.
         self.banner = panel(self.mid, -.55, .47, 1.10, .17, PANEL)
