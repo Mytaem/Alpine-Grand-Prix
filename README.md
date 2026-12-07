@@ -34,4 +34,6 @@ Vào **Gara** để chọn một trong sáu màu sơn và xoay xe xem trước. 
 | Grand Prix | Vượt năm đối thủ AI |
 | Hai người | Đối đầu trên màn hình chia đôi, có thể thêm AI |
 
+Để tập riêng một khúc cua, vào **Chơi → Luyện tập**, bấm **Chạy tự do ›** để chọn cua rồi bắt đầu. Xe xuất phát cách cổng xanh 90 m. Đồng hồ chỉ tính từ cổng xanh đến cổng vàng. Bảng kết quả hiển thị thời gian qua cua và tốc độ tại hai cổng. Bấm **Đua lại** để thử lại cùng điểm xuất phát.
+
 Mô hình, cảnh quan và âm thanh được tạo bằng mã nguồn trong game.

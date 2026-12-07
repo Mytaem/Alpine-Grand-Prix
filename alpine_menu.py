@@ -113,6 +113,9 @@ class RaceMenu:
             mode = a.mode_key
             if mode != 'practice':
                 add(f"Số vòng   ‹  {settings['laps']}  ›", lambda:a.cycle_option('laps'),-.8,.23)
+            else:
+                label = a.race.trial.corner.label if a.race.trial else 'Chạy tự do'
+                add(label+'   ›', a.next_practice_corner, -.8,.23)
             if mode in ('gp','mixed'):
                 names = {'easy':'Dễ','normal':'Chuẩn','hard':'Khó'}
                 add('Đối thủ   ·   '+names[settings['difficulty']], lambda:a.cycle_option('difficulty'),-.8,.06)

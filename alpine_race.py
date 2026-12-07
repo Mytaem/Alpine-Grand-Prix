@@ -517,18 +517,46 @@ def grid_slot(index):
 GRID_SLOTS = 6
 
 
+class CornerTrial:
+    """Time only the interval between the entry and exit gates."""
+
+    def __init__(self, track, corner):
+        self.corner = corner
+        self.entry = corner.entry
+        self.exit = self.entry + (corner.exit - corner.entry) % track.length
+        self.start = self.entry - 90.
+        self.entry_time = self.exit_time = None
+        self.entry_speed = self.exit_speed = None
+
+    def advance(self, car, old, speed_before, elapsed, h):
+        if car.finished or car.distance <= old:
+            return
+        for gate, mark in (('entry', self.entry), ('exit', self.exit)):
+            if old < mark <= car.distance:
+                share = (mark - old) / (car.distance - old)
+                when = elapsed + h * share
+                speed = speed_before + (car.speed - speed_before) * share
+                if gate == 'entry' and self.entry_time is None:
+                    self.entry_time, self.entry_speed = when, speed
+                elif gate == 'exit' and self.entry_time is not None:
+                    self.exit_time, self.exit_speed = when, speed
+                    car.finish_time, car.finish_progress = when, mark
+
+
 class GrandPrix:
-    def __init__(self, track, mode='gp', bots=None, laps=None):
+    def __init__(self, track, mode='gp', bots=None, laps=None, practice_corner=None):
         from dataclasses import replace
         self.track = track
         self.mode_key = mode
         self.mode = replace(MODES[mode], laps=laps) if laps else MODES[mode]
         self._bot_source = bots
+        self.practice_corner = practice_corner if mode == 'practice' else None
         self.reset()
 
     def reset(self):
         from race_bots import BOT_GRID
         mode = self.mode
+        self.trial = CornerTrial(self.track, self.practice_corner) if self.practice_corner else None
         self.elapsed, self.countdown, self._acc = 0., COUNTDOWN, 0.
         self.leader_finished = False
         self.steps = 0
@@ -544,6 +572,8 @@ class GrandPrix:
             s, lane = grid_slot(mode.bots + i)
             if mode.players == 1 and mode.bots == 0:
                 lane = 0.
+            if self.trial:
+                s = self.trial.start
             self.players.append(Driver(f'P{i + 1}', s, lane, is_player=True))
         self.drivers = self.players + self.bots
         for driver in self.drivers:
@@ -627,6 +657,8 @@ class GrandPrix:
             else:
                 controls.append(car.memo['last'])
         old_positions = [car.distance for car in self.drivers]
+        if self.trial:
+            speed_before = self.players[0].speed
         for car, control in zip(self.drivers, controls):
             car.physics(self.track, h, *control)
         racing = [d for d in self.drivers if not d.finished]
@@ -635,6 +667,9 @@ class GrandPrix:
                 collide(a, b, self.track.length)
         # Contacts can push a car across a timing line too.
         for car, old in zip(self.drivers, old_positions):
+            if self.trial:
+                self.trial.advance(car, old, speed_before, self.elapsed, h)
+                continue
             self._check_sectors(car, old, h)
             self._check_line(car, old, h)
         self.elapsed += h

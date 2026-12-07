@@ -333,6 +333,8 @@ class AlpineGP(ShowBase):
         self.mouseWatcherNode.set_modifier_buttons(ModifierButtons())
         self.buttonThrowers[0].node().set_modifier_buttons(ModifierButtons())
         self.track = Circuit()
+        self.practice_index = 0
+        self.trial_gates = None
         self.mode_key = 'gp'
         self.race = GrandPrix(self.track, 'gp')
         self.state = 'menu'
@@ -675,14 +677,37 @@ class AlpineGP(ShowBase):
             self.huds[0].place(-aspect, aspect, False)
 
     # ---------------------------------------------------------------- flow
+    def next_practice_corner(self):
+        self.practice_index = (self.practice_index + 1) % (len(self.track.corners) + 1)
+        self.pick_mode('practice', False, False)
+
+    def build_trial_gates(self):
+        if self.trial_gates is not None:
+            self.trial_gates.remove_node()
+            self.trial_gates = None
+        trial = self.race.trial
+        if not trial:
+            return
+        mesh = Mesh('corner timing gates')
+        for mark, tint in ((trial.entry, rgb('35c9a3')), (trial.exit, rgb('f7bc53'))):
+            for side in (-1, 1):
+                mesh.box(*self.track.point(mark, side*6.7), .16,.16,2.6,tint)
+            for k in range(-6, 7):
+                mesh.face([self.track.point(mark+ds,k+dx,.045)
+                           for ds,dx in ((0.,-.27),(0.,.27),(.22,.27),(.22,-.27))],tint)
+        self.trial_gates = mesh.attach(self.render)
+        self.trial_gates.set_light_off()
+
     def pick_mode(self, mode, auto, from_key):
         if from_key and self.state != 'modes':
             return
         if mode == 'practice' and self.state in ('modes', 'menu'):
             self.settings['driving'] = 'beginner'
         self.mode_key = mode
+        corner = self.track.corners[self.practice_index - 1] if mode == 'practice' and self.practice_index else None
         self.race = GrandPrix(self.track, mode, bots=grid_for(self.settings['difficulty']),
-                              laps=None if mode == 'practice' else self.settings['laps'])
+                              laps=None if mode == 'practice' else self.settings['laps'], practice_corner=corner)
+        self.build_trial_gates()
         self.auto = auto and MODES[mode].players == 1
         if self.hands and self.hands.players != MODES[mode].players:
             self.stop_camera()
@@ -1078,6 +1103,8 @@ class AlpineGP(ShowBase):
         if race.elapsed < 1.3:
             return 'XUẤT PHÁT', '', GREEN
         if car.finished:
+            if race.trial:
+                return 'HOÀN THÀNH', race.trial.corner.label, GREEN
             rank = race.rank(car)
             waiting = ''
             if race.mode.players == 2 and not race.finished:
@@ -1182,6 +1209,13 @@ class AlpineGP(ShowBase):
             corner, distance = self.track.next_corner(car.distance)
             where = 'TRONG CUA' if distance <= 0 else f'{distance:.0f} M'
             hud.corner.set(f'T{corner.number}  {corner.name.upper()}  ·  CUA {corner.turn.upper()}  ·  {where}')
+            if race.trial:
+                trial = race.trial
+                if trial.entry_time is None:
+                    hud.corner.set(f'CỔNG VÀO   ·   {max(0, trial.entry-car.distance):.0f} M')
+                else:
+                    end = trial.exit_time if trial.exit_time is not None else race.elapsed
+                    hud.corner.set(f'{trial.corner.label.upper()}   ·   {end-trial.entry_time:.2f} s')
             if self.settings['assists'] and race.started and not car.finished:
                 hud.coach_back.show()
                 target = self.driving_guide.target_speed(car.distance)
@@ -1301,8 +1335,9 @@ class AlpineGP(ShowBase):
         if self.state == 'controls':
             board.text('setup_race', -.80, .365, .032, 'CUỘC ĐUA', GREY)
             board.text('setup_input', .03, .365, .032, 'ĐIỀU KHIỂN', GREY)
-            if self.mode_key == 'practice':
-                board.text('free', -.78, .13, .046, 'Chạy tự do')
+            if self.race.trial:
+                board.text('trial_length', -.78, .02, .031,
+                           f'{self.race.trial.exit-self.race.trial.entry:.0f} m giữa hai cổng', GREY)
             status = 'Sẵn sàng'
             if self.hands and not self.hands_ready():
                 status = {'error':'Lỗi webcam · thử lại', 'opening':'Đang kết nối'}.get(self.hands.state,'Giơ đủ hai tay')
@@ -1329,10 +1364,18 @@ class AlpineGP(ShowBase):
         board.text('kicker', -.82, .66, .032, 'KẾT QUẢ CHUNG CUỘC  ·  ' + race.mode.title.upper(), ACCENT)
         if self.mode_key == 'practice':
             car = players[0]
-            board.text('title',-.82,.55,.085,'Hoàn thành buổi tập')
-            for i,(label,value) in enumerate((('Thời gian',lap_clock(race.elapsed)),
-                                              ('Số vòng',str(car.laps_done)),
-                                              ('Quãng đường',f'{max(0.,car.distance)/1000:.2f} km'))):
+            trial = race.trial
+            if trial:
+                board.text('title',-.82,.55,.085,trial.corner.label)
+                duration = 'Chưa hoàn tất' if trial.exit_time is None else lap_clock(trial.exit_time-trial.entry_time)
+                stats = [('Thời gian qua cua', duration)]
+                for label, speed in (('Tốc độ vào', trial.entry_speed), ('Tốc độ ra', trial.exit_speed)):
+                    stats.append((label, '—' if speed is None else f'{speed*3.6:.0f} km/h'))
+            else:
+                board.text('title',-.82,.55,.085,'Hoàn thành buổi tập')
+                stats = [('Thời gian',lap_clock(race.elapsed)), ('Số vòng',str(car.laps_done)),
+                         ('Quãng đường',f'{max(0.,car.distance)/1000:.2f} km')]
+            for i,(label,value) in enumerate(stats):
                 board.text(f'pr_label{i}',-.78,.25-i*.18,.035,label,GREY)
                 board.text(f'pr_value{i}',.24,.25-i*.18,.045,value)
         elif self.mode_key == 'time':
