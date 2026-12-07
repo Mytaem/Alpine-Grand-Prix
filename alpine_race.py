@@ -520,6 +520,33 @@ GRID_SLOTS = 6
 class CornerTrial:
     """Time only the interval between the entry and exit gates."""
 
+    # Bronze, silver and gold, in milliseconds. Beginner targets allow for
+    # webcam cruise at 90 km/h; standard targets follow the circuit's AI pace.
+    TARGETS = {
+        'beginner': ((5200, 4300, 3750), (8300, 7100, 6200),
+                     (5100, 4200, 3650), (12000, 10000, 8800)),
+        'standard': ((3900, 3200, 2650), (7100, 5900, 5000),
+                     (2850, 2300, 1900), (7300, 6000, 5100)),
+    }
+
+    def targets(self, driving):
+        return self.TARGETS[driving][self.corner.number - 1]
+
+    @staticmethod
+    def record_key(corner, driving):
+        return f'col_du_lac_T{corner.number}_{driving}_ms'
+
+    @property
+    def duration_ms(self):
+        if self.exit_time is None:
+            return None
+        return round(1000 * (self.exit_time - self.entry_time))
+
+    def medal_level(self, driving, duration_ms):
+        if duration_ms is None:
+            return 0
+        return sum(duration_ms <= target for target in self.targets(driving))
+
     def __init__(self, track, corner):
         self.corner = corner
         self.entry = corner.entry

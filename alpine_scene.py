@@ -49,6 +49,37 @@ class Mesh:
         return path
 
 
+def build_medal(parent, metal):
+    """Mint a bevelled alpine badge in the X/Z plane facing the results camera."""
+    mesh = Mesh('alpine medal')
+    angles = [math.tau * i / 24 for i in range(24)]
+
+    def ring(radius, depth):
+        return [(radius * math.cos(a), depth, radius * math.sin(a)) for a in angles]
+
+    def shade(factor):
+        return tuple(min(1., c * factor) for c in metal[:3]) + (1.,)
+
+    outer, rim, field = ring(1., .14), ring(1., -.10), ring(.84, -.20)
+    for i, angle in enumerate(angles):
+        j = (i + 1) % len(angles)
+        mesh.face([outer[i], outer[j], rim[j], rim[i]], shade(.56))
+        mesh.face([rim[i], rim[j], field[j], field[i]], shade(.88 + .32 * math.sin(angle)))
+    mesh.face(field, shade(.75))
+    for outline, brightness in (
+            (((-.66,-.30), (-.10,.47), (.50,-.30)), 1.32),
+            (((-.10,.47), (.50,-.30), (.19,-.30)), .56),
+            (((.18,-.30), (.42,.10), (.69,-.30)), 1.12)):
+        mesh.face([(x, -.22, z) for x,z in outline], shade(brightness))
+    node = mesh.attach(parent)
+    node.set_pos(.57, 0, .33)
+    node.set_scale(.16)
+    node.set_light_off()
+    node.set_bin('fixed', 13)
+    node.hide()
+    return node
+
+
 def loft(mesh, rings, color, closed_ring=True, caps=True):
     """Skin a sequence of cross-sections with smooth (averaged) normals."""
     n = len(rings[0])

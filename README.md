@@ -29,11 +29,13 @@ Vào **Gara** để chọn một trong sáu màu sơn và xoay xe xem trước. 
 
 | Chế độ | Mục tiêu |
 | --- | --- |
-| Luyện tập | Chạy tự do trên đường trống |
+| Luyện tập | Chạy tự do hoặc săn huy chương ở bốn khúc cua |
 | Đua tính giờ | Cải thiện thời gian vòng và đua với bóng ma |
 | Grand Prix | Vượt năm đối thủ AI |
 | Hai người | Đối đầu trên màn hình chia đôi, có thể thêm AI |
 
-Để tập riêng một khúc cua, vào **Chơi → Luyện tập**, bấm **Chạy tự do ›** để chọn cua rồi bắt đầu. Xe xuất phát cách cổng xanh 90 m. Đồng hồ chỉ tính từ cổng xanh đến cổng vàng. Bảng kết quả hiển thị thời gian qua cua và tốc độ tại hai cổng. Bấm **Đua lại** để thử lại cùng điểm xuất phát.
+Để tập riêng một khúc cua, vào **Chơi → Luyện tập**, bấm **Chạy tự do ›** để chọn cua rồi bắt đầu. Xe xuất phát cách cổng xanh 90 m. Đồng hồ tính từ cổng xanh đến cổng vàng, với mốc huy chương ngay trên HUD. Sau đích, xem tốc độ vào và ra cua, thời gian so với kỷ lục cá nhân và mức cần cải thiện để đạt huy chương kế tiếp. Chọn **Đua lại** hoặc **Cua kế tiếp** để tiếp tục.
+
+Game lưu kỷ lục trên máy theo từng cua và từng kiểu lái. **Dễ lái** có mốc riêng cho cả bàn phím và webcam. Lượt có bật tự lái chỉ dùng để luyện tập.
 
 Mô hình, cảnh quan và âm thanh được tạo bằng mã nguồn trong game.

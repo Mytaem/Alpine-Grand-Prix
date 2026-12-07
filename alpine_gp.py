@@ -21,9 +21,9 @@ from direct.showbase.ShowBase import ShowBase
 from direct.gui.OnscreenText import OnscreenText
 from direct.gui.DirectGui import DirectButton, DGG
 
-from alpine_race import CAR, MODES, Circuit, GrandPrix, KeyboardSteer, limit
+from alpine_race import CAR, MODES, Circuit, CornerTrial, GrandPrix, KeyboardSteer, limit
 from race_bots import grid_for
-from alpine_scene import Mesh, build_car, build_signs, build_world, rgb
+from alpine_scene import Mesh, build_car, build_medal, build_signs, build_world, rgb
 from alpine_audio import SoundKit
 from alpine_effects import TrackEffects
 from alpine_replay import Director, GhostLap, LapTracer, Recorder, Replay
@@ -37,7 +37,7 @@ RECORDS = Path(__file__).with_name('records.json')
 SETTINGS = Path(__file__).with_name('settings.json')
 GHOST = Path(__file__).with_name('ghost.json')
 DEFAULTS = {'difficulty': 'normal', 'laps': 3, 'volume': 8, 'fullscreen': False, 'camera': 2,
-            'detail': False, 'assists': True, 'driving': 'beginner', 'input': 'hands'}
+            'detail': False, 'assists': True, 'driving': 'beginner', 'input': 'keyboard'}
 OPTIONS = (('detail', 'HUD chi tiết', (False, True), None), ('difficulty', 'ĐỘ KHÓ ĐỐI THỦ', ('easy', 'normal', 'hard'),
             {'easy': 'Dễ', 'normal': 'Tiêu chuẩn', 'hard': 'Khó'}),
            ('laps', 'SỐ VÒNG ĐUA', (1, 3, 5), None),
@@ -57,6 +57,12 @@ ACCENT = (.10, .57, .51, 1)
 P1_COLOR, P2_COLOR = (.95, .33, .22, 1), (.36, .66, 1, 1)
 WHITE, GREY, DIM = (1, 1, 1, 1), (.66, .70, .73, 1), (.42, .46, .50, 1)
 GREEN, YELLOW, RED, PURPLE = (.30, .86, .45, 1), (1, .80, .20, 1), (1, .30, .25, 1), (.72, .48, 1, 1)
+MEDAL_NAMES = ('Đồng', 'Bạc', 'Vàng')
+MEDAL_COLORS = tuple(rgb(c) for c in ('cc895a', 'bacbd8', 'f3c655'))
+
+
+def trial_seconds(ms):
+    return f'{ms / 1000:.3f} s'.replace('.', ',')
 
 def lap_clock(seconds):
     if not math.isfinite(seconds):
@@ -374,6 +380,7 @@ class AlpineGP(ShowBase):
         self.factory_grid = tuple(zip(self.cars, self.nameplates))
         self.apply_paint()
         self.board = Board(self)
+        self.medals = [build_medal(self.board.root, color) for color in MEDAL_COLORS]
         self.camera_names = tuple(f'Camera {i}' for i in range(4))
         self.nav = RaceMenu(self)
         if not bench:
@@ -681,6 +688,22 @@ class AlpineGP(ShowBase):
         self.practice_index = (self.practice_index + 1) % (len(self.track.corners) + 1)
         self.pick_mode('practice', False, False)
 
+    def race_next_corner(self):
+        self.practice_index = self.practice_index % len(self.track.corners) + 1
+        self.pick_mode('practice', False, False)
+        self.begin_race()
+
+    def trial_best(self, corner):
+        key = CornerTrial.record_key(corner, self.settings['driving'])
+        best = self.records.get(key)
+        return best if type(best) is int and best > 0 else None
+
+    def gold_collection(self):
+        targets = CornerTrial.TARGETS[self.settings['driving']]
+        gold = sum(1 for c in self.track.corners
+                   if (self.trial_best(c) or math.inf) <= targets[c.number - 1][-1])
+        return f'Bộ sưu tập Vàng   {gold} / {len(self.track.corners)}'
+
     def build_trial_gates(self):
         if self.trial_gates is not None:
             self.trial_gates.remove_node()
@@ -691,7 +714,13 @@ class AlpineGP(ShowBase):
         mesh = Mesh('corner timing gates')
         for mark, tint in ((trial.entry, rgb('35c9a3')), (trial.exit, rgb('f7bc53'))):
             for side in (-1, 1):
-                mesh.box(*self.track.point(mark, side*6.7), .16,.16,2.6,tint)
+                mesh.box(*self.track.point(mark, side*6.7), .32,.32,4.9,rgb('29373d'))
+                mesh.box(*self.track.point(mark, side*6.7, 1.2), .36,.36,2.2,tint)
+            for face in (
+                    ((-.22,-6.88,4.55), (-.22,6.88,4.55), (-.22,6.88,4.9), (-.22,-6.88,4.9)),
+                    ((-.22,-6.88,4.9), (-.22,6.88,4.9), (.22,6.88,4.9), (.22,-6.88,4.9)),
+                    ((.22,-6.88,4.9), (.22,6.88,4.9), (.22,6.88,4.55), (.22,-6.88,4.55))):
+                mesh.face([self.track.point(mark+ds, lane, height) for ds,lane,height in face], tint)
             for k in range(-6, 7):
                 mesh.face([self.track.point(mark+ds,k+dx,.045)
                            for ds,dx in ((0.,-.27),(0.,.27),(.22,.27),(.22,-.27))],tint)
@@ -701,8 +730,6 @@ class AlpineGP(ShowBase):
     def pick_mode(self, mode, auto, from_key):
         if from_key and self.state != 'modes':
             return
-        if mode == 'practice' and self.state in ('modes', 'menu'):
-            self.settings['driving'] = 'beginner'
         self.mode_key = mode
         corner = self.track.corners[self.practice_index - 1] if mode == 'practice' and self.practice_index else None
         self.race = GrandPrix(self.track, mode, bots=grid_for(self.settings['difficulty']),
@@ -749,6 +776,8 @@ class AlpineGP(ShowBase):
         self.reset_view_state()
         self.used_auto = self.auto
         self.used_assisted = self.settings['driving'] == 'beginner' and not self.auto
+        if self.race.trial:
+            self.previous_trial_best = self.trial_best(self.race.trial.corner)
         self.nav.goto('race')
 
     def reset_view_state(self):
@@ -1215,7 +1244,13 @@ class AlpineGP(ShowBase):
                     hud.corner.set(f'CỔNG VÀO   ·   {max(0, trial.entry-car.distance):.0f} M')
                 else:
                     end = trial.exit_time if trial.exit_time is not None else race.elapsed
-                    hud.corner.set(f'{trial.corner.label.upper()}   ·   {end-trial.entry_time:.2f} s')
+                    driving = self.settings['driving']
+                    level = trial.medal_level(driving, self.previous_trial_best)
+                    if level < len(MEDAL_NAMES):
+                        goal, name = trial.targets(driving)[level], MEDAL_NAMES[level]
+                    else:
+                        goal, name = self.previous_trial_best, 'Kỷ lục'
+                    hud.corner.set(f'{end-trial.entry_time:.2f} s   /   {name.upper()} {goal/1000:.2f} s')
             if self.settings['assists'] and race.started and not car.finished:
                 hud.coach_back.show()
                 target = self.driving_guide.target_speed(car.distance)
@@ -1289,6 +1324,14 @@ class AlpineGP(ShowBase):
 
     def on_finished(self):
         race = self.race
+        if race.trial:
+            duration = race.trial.duration_ms
+            if duration is not None and not (self.used_auto or self.bench):
+                best = self.trial_best(race.trial.corner)
+                if best is None or duration < best:
+                    self.records[CornerTrial.record_key(race.trial.corner, self.settings['driving'])] = duration
+                    self.save_records()
+            return
         if self.mode_key != 'time':
             return
         car = race.players[0]
@@ -1310,6 +1353,8 @@ class AlpineGP(ShowBase):
     def update_board(self):
         board, race = self.board, self.race
         board.begin()
+        for medal in self.medals:
+            medal.hide()
         self.nav.refresh()
         home = self.state in ('menu', 'garage')
         offset = -max(0., self.getAspectRatio() - .98) if home else 0.
@@ -1335,9 +1380,21 @@ class AlpineGP(ShowBase):
         if self.state == 'controls':
             board.text('setup_race', -.80, .365, .032, 'CUỘC ĐUA', GREY)
             board.text('setup_input', .03, .365, .032, 'ĐIỀU KHIỂN', GREY)
+            if self.mode_key == 'practice':
+                board.text('trial_collection', -.78, -.18, .032, self.gold_collection(), GREY)
             if self.race.trial:
-                board.text('trial_length', -.78, .02, .031,
-                           f'{self.race.trial.exit-self.race.trial.entry:.0f} m giữa hai cổng', GREY)
+                trial = race.trial
+                driving = self.settings['driving']
+                best = self.trial_best(trial.corner)
+                board.text('trial_length', -.78, .025, .033,
+                           'Kỷ lục cá nhân   ' + (trial_seconds(best) if best else '—'), WHITE)
+                level = trial.medal_level(driving, best)
+                if level < len(MEDAL_NAMES):
+                    board.text('trial_goal', -.78, -.065, .033,
+                               f'{MEDAL_NAMES[level]}   {trial_seconds(trial.targets(driving)[level])}',
+                               MEDAL_COLORS[level])
+                else:
+                    board.text('trial_goal', -.78, -.065, .033, 'Đã đạt Vàng', MEDAL_COLORS[-1])
             status = 'Sẵn sàng'
             if self.hands and not self.hands_ready():
                 status = {'error':'Lỗi webcam · thử lại', 'opening':'Đang kết nối'}.get(self.hands.state,'Giơ đủ hai tay')
@@ -1366,11 +1423,8 @@ class AlpineGP(ShowBase):
             car = players[0]
             trial = race.trial
             if trial:
-                board.text('title',-.82,.55,.085,trial.corner.label)
-                duration = 'Chưa hoàn tất' if trial.exit_time is None else lap_clock(trial.exit_time-trial.entry_time)
-                stats = [('Thời gian qua cua', duration)]
-                for label, speed in (('Tốc độ vào', trial.entry_speed), ('Tốc độ ra', trial.exit_speed)):
-                    stats.append((label, '—' if speed is None else f'{speed*3.6:.0f} km/h'))
+                self.fill_trial_results(trial)
+                return
             else:
                 board.text('title',-.82,.55,.085,'Hoàn thành buổi tập')
                 stats = [('Thời gian',lap_clock(race.elapsed)), ('Số vòng',str(car.laps_done)),
@@ -1437,6 +1491,49 @@ class AlpineGP(ShowBase):
                                best_color=PURPLE if best == fastest else GREY)
 
     COLS = (-.80, -.62, -.05, .40)
+
+    def fill_trial_results(self, trial):
+        board = self.board
+        driving = self.settings['driving']
+        duration = trial.duration_ms
+        previous = self.previous_trial_best
+        eligible = duration is not None and not (self.used_auto or self.bench)
+        level = trial.medal_level(driving, duration) if eligible else 0
+        board.text('trial_title', -.8, .51, .074, trial.corner.label)
+        board.text('trial_clock', -.8, .29, .108, trial_seconds(duration) if duration is not None else 'Chưa hoàn tất')
+        if level:
+            medal = self.medals[level - 1]
+            medal.set_h(20 * math.sin(self.clock.get_frame_time() * 1.7))
+            medal.show()
+            board.text('earned_medal', .57, .095, .045, MEDAL_NAMES[level-1].upper(),
+                       MEDAL_COLORS[level-1], TextNode.A_center)
+        if not eligible:
+            note = 'Lượt tự lái' if self.used_auto or self.bench else 'Chưa qua cổng đích'
+        elif previous is None:
+            note = 'Thành tích đầu tiên'
+        elif duration == previous:
+            note = 'Bằng kỷ lục cá nhân'
+        elif duration < previous:
+            note = 'Kỷ lục mới   ·   Nhanh hơn ' + trial_seconds(previous - duration)
+        else:
+            note = 'Chậm hơn kỷ lục ' + trial_seconds(duration - previous)
+        board.text('trial_delta', -.78, .14, .04, note,
+                   GREEN if eligible and (previous is None or duration < previous) else GREY)
+        targets = trial.targets(driving)
+        for i, (name, target) in enumerate(zip(MEDAL_NAMES, targets)):
+            x = -.78 + .53 * i
+            color = MEDAL_COLORS[i] if i < level else GREY
+            board.bar(f'tier_bar{i}', x, .008, .48, .008, color)
+            board.text(f'tier_name{i}', x, -.083, .033, name.upper(), color)
+            board.text(f'tier_time{i}', x, -.16, .041, trial_seconds(target))
+        if eligible and level < len(targets):
+            board.text('trial_next', -.78, -.29, .038,
+                       f'Còn {trial_seconds(duration - targets[level])} để đạt {MEDAL_NAMES[level]}', WHITE)
+        elif level == len(targets):
+            board.text('collection_total', -.78, -.29, .038, self.gold_collection(), MEDAL_COLORS[-1])
+        speeds = [f'{speed * 3.6:.0f} km/h' if speed is not None else '—'
+                  for speed in (trial.entry_speed, trial.exit_speed)]
+        board.text('trial_speeds', -.78, -.43, .035, f'Vào cua   {speeds[0]}       Ra cua   {speeds[1]}', GREY)
 
     def table_header(self, titles):
         board = self.board
@@ -1653,7 +1750,8 @@ class AlpineGP(ShowBase):
     # ---------------------------------------------------------------- records
     def load_records(self):
         try:
-            return json.loads(RECORDS.read_text(encoding='utf-8'))
+            records = json.loads(RECORDS.read_text(encoding='utf-8'))
+            return records if isinstance(records, dict) else {}
         except (OSError, ValueError):
             return {}
 

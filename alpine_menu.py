@@ -161,8 +161,9 @@ class RaceMenu:
             if a.hands:
                 add('Webcam',self.toggle_preview,.18,.98,.27,.082)
         elif s == 'results':
+            onward = ('Cua kế tiếp', a.race_next_corner) if a.race.trial else ('Trang chủ',lambda:self.goto('menu'))
             for i,(label,fn) in enumerate((('Đua lại',a.restart_race),('Đổi chế độ',lambda:self.goto('modes')),
-                                          ('Trang chủ',lambda:self.goto('menu')),('Xem lại',a.toggle_replay))):
+                                          onward,('Xem lại',a.toggle_replay))):
                 if label == 'Xem lại' and not a.race_recorder.times:
                     continue
                 add(label,fn,-.84+i*.425,-.63,.405,.095)
@@ -187,7 +188,7 @@ class RaceMenu:
                 text_scale=min(.044,h*.37), text_align=TextNode.A_center,
                 text_pos=(w/2,-h*.63), text_fg=(.94,.97,.98,1), relief=DGG.FLAT,
                 frameSize=(0,w,-h,0), pos=(x,0,z), command=fn)
-            captions = {'Luyện tập':'Chạy tự do', 'Đua tính giờ':'Săn kỷ lục vòng',
+            captions = {'Luyện tập':'Chạy tự do · Săn huy chương', 'Đua tính giờ':'Săn kỷ lục vòng',
                         'Grand Prix':'Đua với 5 đối thủ', 'Hai người':'Chia đôi màn hình'}
             if s == 'modes' and label in captions:
                 button['text_pos'] = (w/2,-.075)
